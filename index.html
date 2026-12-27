@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Juego de Tronos: tu crónica</title>
+<meta name="theme-color" content="#8c1c25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poniente">
+<style>
+:root{color-scheme:light;--bg:#dfe4e8;--card:#f4f6f7;--ink:#1b2430;--soft:#536173;--red:#8c1c25;--line:#aab4bf;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141b25;--card:#1e2836;--ink:#e6e9ec;--soft:#9dabbc;--red:#d0606a;--line:#3b495c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141b25;--card:#1e2836;--ink:#e6e9ec;--soft:#9dabbc;--red:#d0606a;--line:#3b495c}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Alegreya,Georgia,serif}
+main{max-width:760px;margin:auto;padding:14px}
+h1{font:600 40px/1 'Grenze Gotisch',Georgia,serif;margin:10px 0}h3{margin:18px 0 6px;border-bottom:2px solid var(--red)}
+label{display:block;margin:10px 0 3px;font-weight:700}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:9px;width:100%;box-sizing:border-box}
+button{cursor:pointer;text-align:left;margin-top:8px}button:disabled{opacity:.5}
+button.main,nav button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--card);font-weight:700;text-align:center}
+:focus-visible{outline:3px solid var(--red)}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}nav button{text-align:center;padding:8px 2px}
+.n{white-space:pre-wrap}.yo{color:var(--soft);font-style:italic;border-left:3px solid var(--red);padding-left:10px}
+svg{width:100%;height:auto;font-size:12px}
+[hidden]{display:none!important}
+@media(min-width:900px){body{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Juego de Tronos</h1>
+<section id="crear">
+<p>El rey ha muerto y los cuervos vuelan. ¿Quién serás?</p>
+<label for="nom">Nombre</label><input id="nom" maxlength="30">
+<div id="form"></div>
+<button class="main" id="go">Empezar la crónica</button>
+<button id="seguir" hidden>Continuar la partida guardada</button>
+<button onclick="document.getElementById('imp').click()">Importar partida desde archivo</button>
+</section>
+<section id="juego" hidden>
+<p id="cab"></p>
+<nav id="nav"></nav>
+<div id="v0"><div id="log"></div><div id="acciones"><div id="ops"></div>
+<button id="rest">Descansar (cura y quita estados)</button><button id="shop">Comprar vendas y comida (2 venados)</button></div></div>
+<div id="v1"></div><div id="v2"></div><div id="v3"></div>
+<p id="estado" role="status"></p>
+<button id="exp">Exportar partida</button><label for="imp">Importar partida</label><input type="file" id="imp" accept=".json,application/json">
+<button id="nueva">Nueva partida</button>
+</section>
+</main>
+<script>
+const $=i=>document.getElementById(i),KEY='poniente3';
+// oficio: equipo [nombre,calidad,peso], cobres
+const OF={'Caballero':[[['Espada larga','buena',4],['Cota de malla','buena',8]],2000],'Caballero errante':[[['Espada mellada','común',4],['Escudo pintado','común',5],['Rocín','pobre',0]],300],'Maestre':[[['Cadena de eslabones','buena',3],['Cofre de hierbas','buena',3]],800],'Aprendiz de maestre':[[['Libro de cuervos','común',2],['Hierbas','común',1]],200],'Bardo':[[['Arpa','buena',3],['Daga','común',1]],400],'Cazarrecompensas':[[['Hacha','común',4],['Grilletes','común',3],['Red','común',2]],900],'Explorador':[[['Arco largo','buena',3],['Capa de pieles','buena',4]],300],'Diplomático':[[['Sello y salvoconducto','excelente',1],['Ropas de corte','buena',2]],5000],'Contrabandista':[[['Ganzúas','común',1],['Cuchillo','común',1],['Barril de vino de Dorne','buena',8]],1500],'Espía':[[['Daga oculta','buena',1],['Ropas de criado','común',2]],1000],'Mercenario':[[['Alfanje','común',3],['Cuero tachonado','común',6]],700],'Guardia de la Noche':[[['Espada de la Guardia','común',4],['Capa negra','buena',3]],20]};
+const F={'Origen y casa':['Stark, el Norte','Lannister, el Oeste','Targaryen, exilio','Baratheon, Tierras de la Tormenta','Casa menor de los Ríos','Casa menor del Valle','Dominio (Tyrell)','Dorne','Islas del Hierro','Norte profundo, más allá del Muro','Essos, ciudades libres','Bastardo sin apellido','Huérfano de Desembarco'],'Oficio':Object.keys(OF),'Ventaja':['Buen espadachín','Astuto','Carismático','Sigiloso','Resistente al frío','Erudito','Buen jinete'],'Defecto':['Demasiado orgulloso','Cojo','Temperamento violento','Deudas peligrosas','Mal mentiroso','Aficionado al vino','Miedo al fuego'],'Juramento':['Vengar a mi familia','Proteger a un inocente','Recuperar mis tierras','Descubrir quién mató al rey','Forjar mi propia fortuna','Defender el Muro'],'Tono':['Intrigas','Batallas','Supervivencia']};
+const M={'Más allá del Muro':[150,25],'Castillo Negro':[150,75],'Invernalia':[150,135],'Pyke':[45,230],'Aguasdulces':[140,225],'Nido de Águilas':[240,195],'Roca Casterly':[50,295],'Desembarco del Rey':[180,300],'Rocadragón':[270,265],'Altojardín':[80,370],'Bastión de Tormentas':[220,365],'Lanza del Sol':[190,430],'Braavos':[320,130],'Pentos':[320,330]};
+const C=['Más allá del Muro-Castillo Negro','Castillo Negro-Invernalia','Invernalia-Aguasdulces','Pyke-Aguasdulces','Aguasdulces-Nido de Águilas','Aguasdulces-Roca Casterly','Aguasdulces-Desembarco del Rey','Roca Casterly-Altojardín','Altojardín-Desembarco del Rey','Desembarco del Rey-Bastión de Tormentas','Desembarco del Rey-Rocadragón','Bastión de Tormentas-Lanza del Sol','Rocadragón-Braavos','Braavos-Pentos','Pentos-Desembarco del Rey'].map(s=>s.split('-'));
+const INI=['Invernalia','Roca Casterly','Pentos','Bastión de Tormentas','Aguasdulces','Nido de Águilas','Altojardín','Lanza del Sol','Pyke','Más allá del Muro','Braavos','Desembarco del Rey','Desembarco del Rey'];
+let S=null,old=null,tab=0,conf=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+$('seguir').hidden=!old;
+function el(t,x,c){const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e}
+for(const k in F){const l=el('label',k),s=el('select','');s.id=l.htmlFor='f'+k[0]+k[1];s.append(...F[k].map(o=>el('option',o)));$('form').append(l,s)}
+const val=k=>$('f'+k[0]+k[1]).value;
+const peso=()=>S.inv.reduce((a,i)=>a+(+i.peso||0),0);
+const mods=()=>S.estados.reduce((a,e)=>a+(+e.mod||0),peso()>25?-2:0);
+const bolsa=c=>`${Math.floor(c/11760)} dragones de oro, ${Math.floor(c%11760/56)} venados de plata, ${c%56} cobres`;
+function bloque(v,t,arr,vacio){$(v).append(el('h3',t),...(arr.length?arr:[vacio]).map(x=>el('p',x)))}
+function render(){
+$('crear').hidden=true;$('juego').hidden=false;
+$('cab').textContent=`${S.nom}, ${S.oficio}. ${S.lugar}. Salud ${S.salud}. Modificador al dado: ${mods()}`;
+$('nav').replaceChildren(...['Historia','Ficha','Mapa','Grupo'].map((n,i)=>{const b=el('button',n);b.setAttribute('aria-pressed',i===tab);b.onclick=()=>{tab=i;render()};return b}));
+for(let i=0;i<4;i++)$('v'+i).hidden=i!==tab;
+$('log').replaceChildren(...S.log.map(m=>el('p',m.t,m.yo?'yo':'n')));
+$('ops').replaceChildren(...S.ops.map(o=>{const b=el('button',o);b.onclick=()=>turno(S.ops.indexOf(o));return b}));
+$('acciones').hidden=S.fin;
+for(const v of['v1','v2','v3'])$(v).replaceChildren();
+bloque('v1','Personaje',[`Origen: ${S.origen}`,`Ventaja: ${S.ventaja}. Defecto: ${S.defecto}`,`Juramento: ${S.juramento}`]);
+bloque('v1','Estados y entorno',S.estados.map(e=>`${e.nombre} (${e.tipo}), ${e.mod>0?'+':''}${e.mod} al dado`),'Sin condiciones activas');
+bloque('v1','Reputación (de -100 a 100)',Object.entries(S.rep).map(([k,v])=>`${k}: ${v}`));
+bloque('v1','Personas conocidas',S.pnj.map(p=>`${p.nombre}: ${p.actitud} (${p.nivel}/10). ${p.nota||''}`),'Aún no conoces a nadie');
+bloque('v1','Pistas, secretos y rumores',S.pistas,'Nada por ahora');
+const at=S.lugar;
+$('v2').innerHTML='<svg viewBox="0 0 380 455" role="img" aria-label="Mapa de rutas">'+C.map(([a,b])=>`<line x1="${M[a][0]}" y1="${M[a][1]}" x2="${M[b][0]}" y2="${M[b][1]}" stroke="var(--line)" stroke-width="2"/>`).join('')+Object.entries(M).map(([n,[x,y]])=>`<circle cx="${x}" cy="${y}" r="${n===at?10:5}" fill="var(${n===at?'--red':'--soft'})"/><text x="${x}" y="${y+21}" text-anchor="middle" fill="var(--ink)">${n}</text>`).join('')+'</svg>';
+if(!S.fin)for(const[a,b]of C){const d=a===at?b:b===at?a:null;if(d){const x=el('button','Viajar a '+d);x.onclick=()=>{tab=0;S.lugar=d;S.log.push({t:'Viajas a '+d+'.'});escena();cerrar()};$('v2').append(x)}}
+bloque('v3','Compañeros y tropas',S.grupo.map(g=>`${g.nombre}, ${g.rol}. Lealtad ${g.lealtad}/10. ${g.estado}`),'Viajas sin compañía');
+bloque('v3','Bolsa',[bolsa(S.cobres)]);
+bloque('v3',`Inventario (peso ${peso()}/25${peso()>25?', sobrecargado':''})`,S.inv.map(i=>`${i.nombre}: calidad ${i.calidad}, peso ${i.peso}`),'Vacío');
+}
+
+// Escena: texto|persona|facción|opción~habilidad~éxito~fracaso (x3). c combate, p palabra, s sigilo, i ingenio, r aguante
+const E=`Bandidos cortan el camino y exigen tu bolsa.|Rollo el Tuerto|Plebeyos|Desenvainar~c~Huyen dejando su botín.~Un garrote te alcanza.|Negociar~p~Aceptan un trato y te avisan de una emboscada.~Se ríen y te golpean.|Escabullirte~s~Los rodeas sin ser visto.~Una rama te delata.
+Una aldea arde y una madre grita que su hijo sigue dentro.|Marla la tejedora|Plebeyos|Entrar en las llamas~r~Sacas al niño con vida.~El humo te derriba.|Organizar cubos de agua~p~La aldea te obedece y se salva.~Nadie te escucha.|Buscar al incendiario~i~Hallas un yesquero con un sello.~El rastro se pierde.
+Un caballero Lannister ofrece oro por delatar a un fugitivo.|Ser Damon Hill|Lannister|Retarle~c~Lo desarmas ante sus hombres.~Su acero te corta.|Mentirle~p~Parte en dirección contraria.~Nota el engaño.|Avisar al fugitivo~s~Escapa y te confía un secreto.~Os descubren.
+Un cuervo herido trae una carta sin abrir.|Maestre Orwyn|Stark|Descifrarla~i~Revela un plan de traición.~La cifra te confunde.|Entregarla a su dueño~p~Te lo agradecen con plata.~Te acusan de leerla.|Vigilar quién la busca~s~Ves al espía y su contacto.~El espía te ve primero.
+Un hermano negro busca brazos contra una partida de saqueadores.|Toren el Cuervo|Guardia de la Noche|Luchar a su lado~c~El vado queda defendido.~Te hieren en el vado.|Reclutar aldeanos~p~Acuden seis hombres.~Se niegan y te insultan.|Preparar trampas~i~Los saqueadores caen en ellas.~La trampa falla.
+En un banquete, un noble insulta tu linaje.|Lord Varyn Celtigar|Baratheon|Exigir un duelo~c~Pide perdón de rodillas.~Sales sangrando.|Responder con ingenio~p~La sala ríe contigo.~Te expulsan.|Registrar sus aposentos~s~Encuentras pagos sospechosos.~Un guardia te sorprende.
+La nieve o la tormenta te sorprende lejos de todo refugio.|Vieja Nan de los caminos|Stark|Seguir adelante~r~Llegas entero a una granja.~El frío te muerde.|Levantar un refugio~i~Pasas la noche a salvo.~El viento lo destroza.|Pedir ayuda en una cabaña~p~Comparten fuego y rumores.~Te cierran la puerta.
+Un desconocido jura conocer a quien envenenó al rey.|Lys la Susurradora|Targaryen|Comprar su relato~p~Te da un nombre.~Te vende humo.|Seguirlo~s~Te lleva a una reunión secreta.~Te tienden una emboscada.|Comprobar sus pruebas~i~El frasco es auténtico.~Era falso.`.split('\n').map(l=>l.split('|'));
+// Trama principal en 4 capítulos
+const A=`Las campanas anuncian la muerte del rey. Un criado moribundo te entrega un anillo y susurra: «No fue la fiebre».|Criado Pate|Plebeyos|Ocultar el anillo~s~Nadie lo ha visto.~Alguien te sigue desde entonces.|Preguntarle más~p~Menciona a «la mano enguantada».~Muere antes de hablar.|Examinar el anillo~i~Lleva un sello limado de la corte.~No reconoces el sello.
+La mano enguantada resulta ser un consejero de la corona. Sus hombres ya preguntan por ti.|Lord Maren|Lannister|Enfrentar a sus hombres~c~Capturas a uno y confiesa.~Escapas malherido.|Buscar un protector~p~Una gran casa te ampara.~Nadie quiere arriesgarse.|Robar sus cartas~s~Consigues la prueba escrita.~Saltan las alarmas.
+Los ejércitos se reúnen. Ambos bandos quieren tu prueba antes de la batalla.|Lady Elin Manderly|Stark|Entregarla en persona cruzando las líneas~r~Llegas al amanecer.~Caes exhausto en el barro.|Convocar un parlamento~p~Aceptan escucharte.~El parlamento acaba a gritos.|Falsificar una copia como señuelo~i~El traidor muerde el anzuelo.~Detectan la copia.
+Ante el trono vacío, Lord Maren te señala como asesino. Es el momento decisivo.|Lord Maren|Baratheon|Exigir juicio por combate~c~Tu acero dicta sentencia.~Caes ante su campeón.|Acusarlo ante todos~p~La sala se vuelve contra él.~Tus palabras no bastan.|Mostrar la trampa que urdiste~i~Sus propias cartas lo condenan.~Ha destruido las pruebas.`.split('\n').map(l=>l.split('|'));
+const NOM={c:'combate',p:'palabra',s:'sigilo',i:'ingenio',r:'aguante'};
+const VEN={'Buen espadachín':'c','Astuto':'i','Carismático':'p','Sigiloso':'s','Resistente al frío':'r','Erudito':'i','Buen jinete':'r'};
+const DEF={'Demasiado orgulloso':'p','Cojo':'r','Temperamento violento':'p','Deudas peligrosas':'i','Mal mentiroso':'s','Aficionado al vino':'i','Miedo al fuego':'r'};
+const OFH={'Caballero':'c','Caballero errante':'c','Maestre':'i','Aprendiz de maestre':'i','Bardo':'p','Cazarrecompensas':'c','Explorador':'r','Diplomático':'p','Contrabandista':'s','Espía':'s','Mercenario':'c','Guardia de la Noche':'r'};
+const azar=n=>Math.floor(Math.random()*n),lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+const bono=k=>(OFH[S.oficio]===k?2:0)+(VEN[S.ventaja]===k?3:0)-(DEF[S.defecto]===k?3:0)+(k==='c'&&S.grupo.length?2:0)+(k==='c'&&S.inv.some(i=>i.calidad!=='común'&&/Espada|Arco|Daga|Hacha/.test(i.nombre))?1:0);
+function escena(){
+const cap=S.turno%3===0&&S.cap<4;
+let id=S.cap;if(!cap){const libres=E.map((_,i)=>i).filter(i=>!S.vistas.slice(-5).includes(i));id=libres[azar(libres.length)];S.vistas.push(id)}
+S.act={cap,id};const e=(cap?A:E)[id];
+S.log.push({t:(cap?`Capítulo ${id+1}. `:`En ${S.lugar}: `)+e[0]+(S.tono==='Supervivencia'?' El hambre aprieta.':S.tono==='Batallas'?' Se oyen tambores de guerra.':' Cada palabra puede tener dueño.')});
+S.ops=e.slice(3).map(o=>{const[t,k]=o.split('~');return `${t} (${NOM[k]} ${bono(k)>=0?'+':''}${bono(k)})`});
+}
+function turno(i){
+const e=(S.act.cap?A:E)[S.act.id],[txt,k,si,no]=e[3+i].split('~'),d=1+azar(20),total=d+bono(k)+mods(),ok=d===20||d>1&&total>=11;
+const quien=e[1],fac=e[2];
+S.log.push({yo:1,t:`${txt}. Dado ${d}, total ${total}: ${ok?'éxito':'fracaso'}`},{t:ok?si:no});
+S.rep[fac]=lim((S.rep[fac]||0)+(ok?8:-6),-100,100);
+let p=S.pnj.find(x=>x.nombre===quien);if(!p){p={nombre:quien,v:0};S.pnj.push(p)}
+p.v+=ok?2:-2;p.nivel=Math.min(10,Math.abs(p.v));p.actitud=p.v>0?'confianza':k==='c'?'miedo':'rencor';p.nota='Te conoció en '+S.lugar;
+for(const g of S.grupo)g.lealtad=lim(g.lealtad+(ok?1:-1),0,10);S.grupo=S.grupo.filter(g=>g.lealtad>0);
+if(ok){S.cobres+=56*(1+azar(8));if(k==='p'&&S.grupo.length<4&&!S.grupo.some(g=>g.nombre===quien)&&!S.act.cap&&azar(3)===0){S.grupo.push({nombre:quien,rol:'compañero',lealtad:5,estado:'Sano'});S.log.push({t:quien+' decide acompañarte.'})}
+if(k==='s'||k==='i')S.pistas=[...S.pistas,si].slice(-6)}
+else{const dano=(k==='c'?22:k==='r'?16:7)+(S.tono==='Batallas'?5:0);S.salud=lim(S.salud-dano,0,100);
+const est=k==='c'?'Herida':k==='r'?'Frío y agotamiento':k==='s'?'Te persiguen':null;
+if(est&&!S.estados.some(x=>x.nombre===est))S.estados.push({nombre:est,tipo:est==='Te persiguen'?'entorno':'personaje',mod:-2})}
+if(S.tono==='Supervivencia'){S.cobres=Math.max(0,S.cobres-20);if(!S.cobres)S.salud=lim(S.salud-4,0,100)}
+if(S.act.cap){S.cap++;if(ok)S.pruebas++}
+S.turno++;
+if(!S.salud){S.fin=true;S.log.push({t:'Caes, y los cantares apenas recuerdan tu nombre. Fin.'})}
+else if(S.act.cap&&S.cap===4){S.fin=true;S.log.push({t:(S.pruebas>=3?'Victoria: el traidor cae y tu nombre se honra en el reino.':S.pruebas===2?'Sobrevives, pero el traidor escapa. La guerra continúa.':'Te condenan al exilio. Algún día volverás.')+` Tu juramento: ${S.juramento.toLowerCase()}. ${ok?'Has dado el paso para cumplirlo.':'Queda pendiente.'}`})}
+S.ops=[];if(!S.fin)escena();
+cerrar();
+}
+function cerrar(){save();render();if(tab===0&&$('log').lastChild)$('log').lastChild.scrollIntoView({block:'nearest'})}
+function descansar(){if(S.fin)return;S.salud=lim(S.salud+(S.tono==='Supervivencia'?12:20),0,100);S.estados=[];S.cobres=Math.max(0,S.cobres-30);S.log.push({t:'Descansas. Las heridas se cierran, pero el reino no espera.'});cerrar()}
+$('go').onclick=()=>{const o=val('Oficio'),origen=val('Origen y casa');
+S={nom:$('nom').value.trim()||'Sin Nombre',origen,oficio:o,ventaja:val('Ventaja'),defecto:val('Defecto'),juramento:val('Juramento'),tono:val('Tono'),lugar:o==='Guardia de la Noche'?'Castillo Negro':INI[F['Origen y casa'].indexOf(origen)],salud:100,cobres:OF[o][1],
+rep:{Stark:0,Lannister:0,Targaryen:0,Baratheon:0,'Guardia de la Noche':0,Plebeyos:0},pnj:[],estados:[],pistas:[],grupo:[],inv:[...OF[o][0],['Raciones y manta','común',3]].map(([nombre,calidad,peso])=>({nombre,calidad,peso})),log:[],ops:[],fin:false,turno:0,cap:0,pruebas:0,vistas:[],act:null};
+tab=0;escena();cerrar()};
+$('seguir').onclick=()=>{S=old;tab=0;render()};
+$('rest').onclick=descansar;
+$('shop').onclick=()=>{if(S.fin)return;const txt=S.cobres<112?'No te alcanza el dinero.':S.salud>=100?'No necesitas vendas ahora.':'Compras vendas y comida.';if(txt.startsWith('Compras')){S.cobres-=112;S.salud=lim(S.salud+15,0,100)}S.log.push({t:txt});cerrar()};
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='partida-poniente.json';a.click()};
+$('imp').onchange=async ev=>{try{const x=JSON.parse(await ev.target.files[0].text());if(!M[x.lugar]||!OF[x.oficio]||!['log','ops','inv','grupo','pnj','estados','pistas','vistas'].every(k=>Array.isArray(x[k]))||!x.rep||!x.act)throw 0;S=x;tab=0;cerrar()}catch(e){$('estado').textContent='Ese archivo no es una partida válida.'}ev.target.value=''};
+// PWA
+const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle='#8c1c25';g.fillRect(0,0,512,512);g.fillStyle='#f4f6f7';g.font='bold 300px Georgia';g.textAlign='center';g.textBaseline='middle';g.fillText('P',256,270);
+const icono=c.toDataURL('image/png'),link=(rel,href)=>{const l=document.createElement('link');l.rel=rel;l.href=href;document.head.append(l)};
+link('apple-touch-icon',icono);link('icon',icono);
+if(location.protocol.startsWith('http')){const url=location.href.split('#')[0];link('manifest','data:application/manifest+json,'+encodeURIComponent(JSON.stringify({name:'Crónica de Poniente',short_name:'Poniente',start_url:url,scope:new URL('./',url).href,display:'standalone',background_color:'#141b25',theme_color:'#8c1c25',icons:[{src:icono,sizes:'512x512',type:'image/png'}]})));
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
+$('nueva').onclick=()=>{conf=!conf;$('nueva').textContent=conf?'Toca otra vez para abandonar esta partida':'Nueva partida';if(!conf){old=S;$('seguir').hidden=false;$('juego').hidden=true;$('crear').hidden=false}};
+</script>
+</body>
+</html>
