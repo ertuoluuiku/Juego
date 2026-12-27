@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Juego de Tronos: tu crónica</title>
+<meta name="theme-color" content="#8c1c25">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Poniente">
+<style>
+:root{color-scheme:light;--bg:#dfe4e8;--card:#f4f6f7;--ink:#1b2430;--soft:#536173;--red:#8c1c25;--line:#aab4bf;box-sizing:border-box;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141b25;--card:#1e2836;--ink:#e6e9ec;--soft:#9dabbc;--red:#d0606a;--line:#3b495c}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141b25;--card:#1e2836;--ink:#e6e9ec;--soft:#9dabbc;--red:#d0606a;--line:#3b495c}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Alegreya,Georgia,serif}
+main{max-width:760px;margin:auto;padding:14px}
+h1{font:600 40px/1 'Grenze Gotisch',Georgia,serif;margin:10px 0}h3{margin:18px 0 6px;border-bottom:2px solid var(--red)}
+label{display:block;margin:10px 0 3px;font-weight:700}
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:4px;padding:9px;width:100%;box-sizing:border-box}
+button{cursor:pointer;text-align:left;margin-top:8px}button:disabled{opacity:.5}
+button.main,nav button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:var(--card);font-weight:700;text-align:center}
+:focus-visible{outline:3px solid var(--red)}
+nav{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}nav button{text-align:center;padding:8px 2px}
+.n{white-space:pre-wrap}.yo{color:var(--soft);font-style:italic;border-left:3px solid var(--red);padding-left:10px}
+svg{width:100%;height:auto;font-size:12px}
+[hidden]{display:none!important}
+@media(min-width:900px){body{font-size:19px}}
+body{background:radial-gradient(circle at top,var(--card),var(--bg) 60%) fixed var(--bg)}
+h1{text-align:center;color:var(--red);border-bottom:3px double var(--red);padding-bottom:8px}
+#cab{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}#cab span{display:block;color:var(--soft);font-size:15px}
+.vida{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:6px}.vida i{display:block;height:100%;background:var(--red)}
+nav{position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding:6px 0}nav button{margin:0;font-size:15px}
+#log .n{background:var(--card);border-radius:10px;padding:14px 16px;box-shadow:0 2px 8px #0002}.ok{border-left:4px solid #3f7d58}.mal{border-left:4px solid var(--red)}
+.yo{font-size:15px}#ops button{border-radius:10px;border-left:5px solid var(--red);padding:12px}#ops small{display:block;color:var(--soft)}
+</style>
+</head>
+<body>
+<main>
+<h1>Juego de Tronos</h1>
+<section id="crear">
+<p>El rey ha muerto y los cuervos vuelan. ¿Quién serás?</p>
+<label for="nom">Nombre</label><input id="nom" maxlength="30">
+<div id="form"></div>
+<button class="main" id="go">Empezar la crónica</button>
+<button id="seguir" hidden>Continuar la partida guardada</button>
+<button onclick="document.getElementById('imp').click()">Importar partida desde archivo</button>
+</section>
+<section id="juego" hidden>
+<p id="cab"></p>
+<nav id="nav"></nav>
+<div id="v0"><div id="log"></div><div id="acciones"><div id="ops"></div>
+<button id="rest">Descansar (cura, pero sube la alerta)</button></div></div>
+<div id="v1"></div><div id="v2"></div><div id="v3"></div><div id="v4"></div>
+<p id="estado" role="status"></p>
+<button id="exp">Exportar partida</button><label for="imp">Importar partida</label><input type="file" id="imp" accept=".json,application/json">
+<button id="nueva">Nueva partida</button>
+</section>
+</main>
+<script>
+const $=i=>document.getElementById(i),KEY='poniente4';
+// oficio: equipo [nombre,calidad,peso], cobres
+const OF={'Caballero':[[['Espada larga','buena',4],['Cota de malla','buena',8]],2000],'Caballero errante':[[['Espada mellada','común',4],['Escudo pintado','común',5],['Rocín','pobre',0]],300],'Maestre':[[['Cadena de eslabones','buena',3],['Cofre de hierbas','buena',3]],800],'Aprendiz de maestre':[[['Libro de cuervos','común',2],['Hierbas','común',1]],200],'Bardo':[[['Arpa','buena',3],['Daga','común',1]],400],'Cazarrecompensas':[[['Hacha','común',4],['Grilletes','común',3],['Red','común',2]],900],'Explorador':[[['Arco largo','buena',3],['Capa de pieles','buena',4]],300],'Diplomático':[[['Sello y salvoconducto','excelente',1],['Ropas de corte','buena',2]],5000],'Contrabandista':[[['Ganzúas','común',1],['Cuchillo','común',1],['Barril de vino de Dorne','buena',8]],1500],'Espía':[[['Daga oculta','buena',1],['Ropas de criado','común',2]],1000],'Mercenario':[[['Alfanje','común',3],['Cuero tachonado','común',6]],700],'Guardia de la Noche':[[['Espada de la Guardia','común',4],['Capa negra','buena',3]],20]};
+const F={'Origen y casa':['Stark, el Norte','Lannister, el Oeste','Targaryen, exilio','Baratheon, Tierras de la Tormenta','Casa menor de los Ríos','Casa menor del Valle','Dominio (Tyrell)','Dorne','Islas del Hierro','Norte profundo, más allá del Muro','Essos, ciudades libres','Bastardo sin apellido','Huérfano de Desembarco'],'Oficio':Object.keys(OF),'Ventaja':['Buen espadachín','Astuto','Carismático','Sigiloso','Resistente al frío','Erudito','Buen jinete'],'Defecto':['Demasiado orgulloso','Cojo','Temperamento violento','Deudas peligrosas','Mal mentiroso','Aficionado al vino','Miedo al fuego'],'Juramento':['Vengar a mi familia','Proteger a un inocente','Recuperar mis tierras','Descubrir quién mató al rey','Forjar mi propia fortuna','Defender el Muro'],'Trasfondo':['Criado en la corte','Pupilo de un maestre','Superviviente de las calles','Antiguo prisionero'],'Tono':['Intrigas','Batallas','Supervivencia']};
+const M={'Más allá del Muro':[150,25],'Castillo Negro':[150,75],'Invernalia':[150,135],'Pyke':[45,230],'Aguasdulces':[140,225],'Nido de Águilas':[240,195],'Roca Casterly':[50,295],'Desembarco del Rey':[180,300],'Rocadragón':[270,265],'Altojardín':[80,370],'Bastión de Tormentas':[220,365],'Lanza del Sol':[190,430],'Braavos':[320,130],'Pentos':[320,330]};
+const C=['Más allá del Muro-Castillo Negro','Castillo Negro-Invernalia','Invernalia-Aguasdulces','Pyke-Aguasdulces','Aguasdulces-Nido de Águilas','Aguasdulces-Roca Casterly','Aguasdulces-Desembarco del Rey','Roca Casterly-Altojardín','Altojardín-Desembarco del Rey','Desembarco del Rey-Bastión de Tormentas','Desembarco del Rey-Rocadragón','Bastión de Tormentas-Lanza del Sol','Rocadragón-Braavos','Braavos-Pentos','Pentos-Desembarco del Rey'].map(s=>s.split('-'));
+const INI=['Invernalia','Roca Casterly','Pentos','Bastión de Tormentas','Aguasdulces','Nido de Águilas','Altojardín','Lanza del Sol','Pyke','Más allá del Muro','Braavos','Desembarco del Rey','Desembarco del Rey'];
+let S=null,old=null,tab=0,conf=false;
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+try{old=JSON.parse(localStorage.getItem(KEY))}catch(e){}
+$('seguir').hidden=!old;
+function el(t,x,c){const e=document.createElement(t);e.textContent=x;if(c)e.className=c;return e}
+for(const k in F){const l=el('label',k),s=el('select','');s.id=l.htmlFor='f'+k[0]+k[1];s.append(...F[k].map(o=>el('option',o)));$('form').append(l,s)}
+const val=k=>$('f'+k[0]+k[1]).value;
+const peso=()=>S.inv.reduce((a,i)=>a+(+i.peso||0),0);
+const mods=()=>S.estados.reduce((a,e)=>a+(+e.mod||0),peso()>25?-2:0);
+const bolsa=c=>`${Math.floor(c/11760)} dragones de oro, ${Math.floor(c%11760/56)} venados de plata, ${c%56} cobres`;
+function bloque(v,t,arr,vacio){$(v).append(el('h3',t),...(arr.length?arr:[vacio]).map(x=>el('p',x)))}
+// opción: [texto, habilidad, éxito, escena, fracaso, escena, requisito, marca]
+const N={
+ini:{f:'Plebeyos',q:'Pate',t:'Un criado de la corte, Pate, llega a tu puerta con una herida en el costado. «El rey no murió de fiebre». Te cierra el puño sobre un anillo. Fuera suenan cascos.',r:'El copero del rey ha desaparecido.',o:[
+['Esconder a Pate y el anillo','s','Los jinetes pasan de largo. Pate vive para hablar: «La mano enguantada».','sello','Un jinete, Ser Damon, ve la sangre en tu umbral.','caza','','pate'],
+['Sacarle un nombre antes de que sea tarde','p','«La mano enguantada», murmura, y señala el sello del anillo.','sello','Muere sin hablar, y los jinetes te encuentran junto al cuerpo.','caza'],
+['Plantar cara en la puerta','c','Ser Damon retrocede herido y jura recordarte. El anillo es tuyo.','sello','Te reducen y te arrancan de tu casa.','celda'],
+['Vendarle como te enseñó el maestre','i','Pate sobrevive y te describe al envenenador.','sello','La herida es demasiado honda. Llegan los jinetes.','caza','t:Pupilo de un maestre','pate']]},
+sello:{f:'Guardia de la Noche',q:'Maestre Orwyn',t:'El maestre Orwyn examina el anillo a la luz de una vela. El sello ha sido limado y sus manos tiemblan.',x:['pate','Pate, desde un jergón, insiste en que vio ese anillo en la mano de un consejero.'],r:'Un consejero compra venenos de Lys.',o:[
+['Reconstruir el sello con cera','i','Aparece el emblema de Lord Maren, consejero real.','camino','Orwyn manda un cuervo a tus espaldas.','caza'],
+['Convencer a Orwyn de que hable','p','«Lord Maren». Te entrega un salvoconducto.','camino','Se asusta y avisa a la guardia.','caza','','salvo'],
+['Registrar sus cartas mientras duda','s','Encuentras un pago de Maren a una tal Lys.','camino','Te sorprende con las cartas en la mano.','celda','','carta'],
+['Reconocer el sello de tus años en la corte','i','Es de Maren. Recuerdas además su pasadizo privado.','camino','La memoria te traiciona y preguntas a quien no debías.','caza','t:Criado en la corte','pasadizo']]},
+caza:{f:'Lannister',q:'Ser Damon',t:'Ser Damon sigue tu rastro con tres hombres. Te acorrala en un molino junto al río.',r:'Ofrecen cien venados por tu cabeza.',o:[
+['Romper el cerco con acero','c','Desarmas a Damon. A cambio de su vida te da un nombre: Maren.','camino','Caes bajo sus golpes.','celda'],
+['Arrojarte al río','r','La corriente te lleva lejos de sus perros.','camino','Te sacan medio ahogado.','celda'],
+['Ofrecer a Damon un trato','p','Duda de su señor y te deja marchar.','camino','Se ríe y te encadena.','celda','','damon'],
+['Perderte entre los callejones que conoces','s','Desapareces como en tu infancia.','camino','Un viejo conocido te vende.','celda','t:Superviviente de las calles']]},
+celda:{f:'Lannister',q:'Ser Damon',t:'Despiertas en una celda húmeda. Te han quitado casi todo, pero el anillo sigue cosido a tu ropa. Al alba te interrogan.',r:'Un preso asegura que Maren prepara un golpe.',o:[
+['Forzar la cerradura','s','Sales antes del relevo.','camino','Te pillan y pagas con sangre. Una desconocida, Lys, soborna al carcelero.','camino'],
+['Sembrar dudas en Damon','p','Damon entiende que también lo usan y abre la puerta.','camino','Te golpea. Horas después Lys compra tu libertad y tu deuda.','camino','','damon'],
+['Aguantar el interrogatorio','r','No sacan nada y te abandonan en el camino.','camino','Hablas de más antes de escapar.','camino'],
+['Usar la huida que aprendiste preso','i','Sales por el desagüe con las llaves.','camino','El desagüe está cegado. Lys te rescata.','camino','t:Antiguo prisionero']]},
+camino:{f:'Plebeyos',q:'Lys',l:'Aguasdulces',t:'Camino a la capital, en una posada de los Ríos, una mujer se sienta frente a ti: Lys. Sabe lo del anillo y quiere algo a cambio de ayudarte.',x:['damon','Te advierte que Damon ha empezado a hacerse preguntas sobre su señor.'],r:'Lys sirve a dos amos, o a tres.',o:[
+['Sellar una alianza con palabras','p','Lys te confía la hora en que Maren quema sus papeles.','capital','Ella sonríe y vende tu paradero.','asalto','','lys'],
+['Seguirla cuando se marche','s','Descubres su escondite y copias una carta de Maren.','capital','Era un cebo: hombres armados te esperan.','asalto','','carta'],
+['Pagarle dos venados de plata','i','El trato es claro y cumple.','capital','Toma la plata y te delata.','asalto','$','lys'],
+['Amansar a sus escoltas cantando','p','La posada entera te protege y Lys se rinde a tu encanto.','capital','La canción llama demasiado la atención.','asalto','o:Bardo','lys']]},
+asalto:{f:'Stark',q:'Toren',l:'Aguasdulces',t:'Los hombres de Maren caen sobre ti en el vado. Toren, un explorador norteño, tensa su arco sin decidir aún de qué lado está.',r:'Los norteños reúnen espadas en los Ríos.',o:[
+['Defender el vado','c','Toren se une a tu lucha.','capital','Huyes con vida por poco.','capital','','toren'],
+['Apelar a su honor','p','Sus flechas deciden la escaramuza.','capital','Se marcha. Escapas a duras penas.','capital','','toren'],
+['Aprovechar la niebla','s','Te esfumas y los dejas peleando entre sí.','capital','Te alcanzan antes de perderte.','capital'],
+['Resistir herido hasta la noche','r','La oscuridad te salva.','capital','Las fuerzas te abandonan.','capital','herido']]},
+capital:{f:'Baratheon',q:'Lord Maren',l:'Desembarco del Rey',t:'Desembarco del Rey. La torre de Maren está vigilada y esta noche se quemarán sus papeles. Necesitas una prueba que nadie pueda negar.',x:['toren','Toren vigila la calle y te cubrirá la retirada.'],r:'Lady Elin Manderly exige justicia.',o:[
+['Trepar hasta su estudio','s','Te llevas la carta que ordena el veneno.','consejo','Saltan las alarmas y huyes sin ella.','consejo','','prueba'],
+['Entrar por el pasadizo','i','Nadie te ve. La orden de envenenamiento es tuya.','consejo','El pasadizo está vigilado.','consejo','f:pasadizo','prueba'],
+['Presentar el salvoconducto y engañar al guardia','p','Sales con el libro de pagos.','consejo','El sello ya no vale y te expulsan.','consejo','f:salvo','prueba'],
+['Usar la hora que te dio Lys','i','Llegas antes que el fuego.','consejo','Llegas tarde: solo cenizas.','consejo','f:lys','prueba'],
+['Irrumpir entre los guardias','c','Arrancas un cofre de documentos de las llamas.','consejo','Te repelen con heridas.','consejo','','prueba']]},
+consejo:{f:'Stark',q:'Lady Elin',l:'Desembarco del Rey',t:'Lady Elin Manderly te recibe en secreto. Sin un apoyo poderoso, Maren te colgará antes de que abras la boca.',x:['prueba','Sus ojos se clavan en la prueba que traes.'],x2:['carta','La carta que copiaste antes podría inclinar la balanza.'],r:'El juicio se celebrará al amanecer.',o:[
+['Pedirle su amparo','p','Te promete cincuenta espadas en la sala.','juicio','No arriesgará su casa por ti.','juicio','','apoyo'],
+['Invocar tu buen nombre ante el Norte','p','El Norte responde por ti.','juicio','Te escucha, pero calla.','juicio','r:Stark','apoyo'],
+['Levantar a las gentes de la ciudad','i','Las calles rugen pidiendo justicia.','juicio','El rumor se apaga.','juicio','','apoyo'],
+['Preparar tu propia escapatoria','s','Dejas una salida lista por si todo falla.','juicio','Maren se entera de tus preparativos.','juicio','','salida']]},
+juicio:{f:'Baratheon',q:'Lord Maren',l:'Desembarco del Rey',t:'Ante el trono vacío, Maren te acusa del regicidio. Toda la corte espera tu respuesta.',x:['apoyo','Los apoyos que ganaste llenan la sala.'],x2:['damon','Ser Damon da un paso al frente, dispuesto a declarar.'],r:'La corte contiene el aliento.',o:[
+['Mostrar la prueba','i','Su propia letra lo condena.','F1','Maren tuerce el sentido de los papeles.','F2','f:prueba'],
+['Acusarlo con tu palabra','p','La sala se vuelve contra él.','F1','Nadie te cree sin apoyo suficiente.','F3'],
+['Exigir juicio por combate','c','Vences a su campeón y confiesa.','F1','Caes, y Maren sonríe.','F3'],
+['Pedir el testimonio de Damon','p','Damon lo delata delante de todos.','F1','Damon vacila en el último instante.','F2','f:damon'],
+['Huir por la salida preparada','s','Escapas con vida y con el secreto.','F2','La salida estaba cortada.','F3','f:salida']]}};
+const FIN={F1:'Maren cae. Tu nombre quedará en los cantares.',F2:'Escapas con vida al exilio. La verdad viaja contigo y la guerra continúa.',F3:'Te condenan. Maren gobierna desde las sombras.'};
+const NOM={c:'Combate',p:'Palabra',s:'Sigilo',i:'Ingenio',r:'Aguante'};
+const VEN={'Buen espadachín':'c','Astuto':'i','Carismático':'p','Sigiloso':'s','Resistente al frío':'r','Erudito':'i','Buen jinete':'r'};
+const DEF={'Demasiado orgulloso':'p','Cojo':'r','Temperamento violento':'p','Deudas peligrosas':'i','Mal mentiroso':'s','Aficionado al vino':'i','Miedo al fuego':'r'};
+const OFH={'Caballero':'c','Caballero errante':'c','Maestre':'i','Aprendiz de maestre':'i','Bardo':'p','Cazarrecompensas':'c','Explorador':'r','Diplomático':'p','Contrabandista':'s','Espía':'s','Mercenario':'c','Guardia de la Noche':'r'};
+const JUR={'Vengar a mi familia':'c','Proteger a un inocente':'r','Recuperar mis tierras':'p','Descubrir quién mató al rey':'i','Forjar mi propia fortuna':'s','Defender el Muro':'r'};
+const lim=(v,a,b)=>Math.max(a,Math.min(b,v));
+const bono=k=>(OFH[S.oficio]===k?2:0)+(VEN[S.ventaja]===k?3:0)-(DEF[S.defecto]===k?3:0)+(JUR[S.juramento]===k?1:0)+(k==='c'&&S.marcas.toren?1:0)+mods()+S.imp;
+const dif=()=>{const r=S.rep[N[S.nodo].f]||0;return 11+(r>=15?-2:r<=-15?2:0)+Math.min(S.alerta,3)+(S.tono==='Batallas'?1:0)};
+const exitos=k=>{let n=0;for(let d=2;d<=20;d++)if(d===20||d+bono(k)>=dif())n++;return n*5};
+function vale(c){if(!c)return true;const v=c.slice(2);return c[0]==='t'?S.trasfondo===v:c[0]==='o'?S.oficio===v:c[0]==='f'?!!S.marcas[v]:c[0]==='r'?S.rep[v]>=10:c==='$'?S.cobres>=112:S.salud<60}
+function entrar(id){S.nodo=id;const n=N[id];if(n.l)S.lugar=n.l;
+let t=n.t;for(const x of[n.x,n.x2])if(x&&S.marcas[x[0]])t+=' '+x[1];
+const p=S.pnj.find(a=>a.nombre===n.q);if(p)t+=` ${n.q} te recuerda con ${p.actitud}.`;
+if(S.salud<40)t+=' Tus heridas apenas te dejan mantenerte en pie.';
+S.log.push({t,h:S.lugar});if(!S.pistas.includes(n.r))S.pistas.push(n.r)}
+function turno(i){
+const n=N[S.nodo],o=n.o[i],[txt,k,si,a,no,b,req,marca]=o,d=1+Math.floor(Math.random()*20),total=d+bono(k),ok=d===20||d>1&&total>=dif(),crit=d===20||d===1;
+if(req==='$')S.cobres-=112;
+const res=(crit?(ok?'Éxito crítico':'Fracaso crítico'):ok?'Éxito':'Fracaso');
+S.log.push({yo:1,t:`${txt} · dado ${d}, total ${total} contra ${dif()}: ${res}`},{t:(ok?si:no)+(d===20?' Tu hazaña corre de boca en boca.':d===1?' Además, todo empeora: te hieres y alertas a tus enemigos.':''),r:ok?'ok':'mal'});
+S.imp=crit?(ok?3:-3):ok?1:-1;
+S.rep[n.f]=lim((S.rep[n.f]||0)+(ok?8:-6)*(crit?2:1),-100,100);
+let p=S.pnj.find(x=>x.nombre===n.q);if(!p){p={nombre:n.q,v:0};S.pnj.push(p)}
+p.v=lim(p.v+(ok?3:-3),-10,10);p.nivel=Math.abs(p.v);p.actitud=p.v>0?'confianza':k==='c'?'miedo':'rencor';p.nota=`Última vez: «${txt}»`;
+if(!ok){S.salud=lim(S.salud-(k==='c'?20:10)-(d===1?10:0)-(S.tono==='Supervivencia'?5:0),0,100);if(d===1)S.alerta++;
+const e=k==='c'?'Herida':k==='r'?'Agotamiento':k==='s'?'Te persiguen':null;if(e&&!S.estados.some(x=>x.nombre===e))S.estados.push({nombre:e,tipo:'personaje',mod:-2})}
+else if(marca){S.marcas[marca]=1;if(marca==='toren')S.grupo.push({nombre:'Toren',rol:'explorador',lealtad:6,estado:'Sano'});if(marca==='prueba')S.inv.push({nombre:'Prueba contra Maren',calidad:'excelente',peso:1})}
+for(const g of S.grupo)g.lealtad=lim(g.lealtad+(ok?1:-1),0,10);
+const sig=ok?a:b;
+if(!S.salud){S.fin=true;S.log.push({t:'Las heridas pueden contigo. Tu crónica termina aquí.'})}
+else if(FIN[sig]){S.fin=true;S.log.push({t:`${FIN[sig]} Juramento «${S.juramento}»: ${sig==='F1'?'cumplido el primer gran paso.':'sigue pendiente.'}`,h:'Epílogo'})}
+else entrar(sig);
+cerrar()}
+function cerrar(){save();render();const l=$('log').querySelectorAll('.yo');if(tab===0&&l.length)l[l.length-1].scrollIntoView({block:'start'})}
+function descansar(){if(S.fin)return;S.salud=lim(S.salud+25,0,100);S.estados=[];S.alerta++;S.imp=0;S.log.push({t:'Descansas y curas tus heridas, pero Maren gana terreno: todo será algo más difícil.'});cerrar()}
+function render(){
+$('crear').hidden=true;$('juego').hidden=false;
+$('cab').innerHTML='<b></b><span></span><div class="vida"><i></i></div>';
+$('cab').children[0].textContent=`${S.nom} · ${S.oficio}`;$('cab').children[1].textContent=`${S.lugar} · Salud ${S.salud} · Alerta ${S.alerta} · Impulso ${S.imp>0?'+':''}${S.imp}`;$('cab').querySelector('i').style.width=S.salud+'%';
+$('nav').replaceChildren(...['Historia','Ficha','Mapa','Grupo','Diario'].map((t,i)=>{const b=el('button',t);b.setAttribute('aria-pressed',i===tab);b.onclick=()=>{tab=i;render()};return b}));
+for(let i=0;i<5;i++)$('v'+i).hidden=i!==tab;
+$('log').replaceChildren(...S.log.slice(-7).map(m=>el('p',m.t,m.yo?'yo':'n '+(m.r||''))));
+$('ops').replaceChildren(...(S.fin?[]:N[S.nodo].o.map((o,i)=>[o,i]).filter(([o])=>vale(o[6])).map(([o,i])=>{const b=el('button',o[0]);b.append(el('small',`${NOM[o[1]]} · ${exitos(o[1])}% de éxito${o[6]?' · opción especial':''}`));b.onclick=()=>turno(i);return b})));
+$('acciones').hidden=S.fin;
+for(const v of['v1','v2','v3','v4'])$(v).replaceChildren();
+bloque('v1','Personaje',[`${S.origen}. ${S.trasfondo}.`,`Ventaja: ${S.ventaja}. Defecto: ${S.defecto}`,`Juramento: ${S.juramento}`]);
+bloque('v1','Estados',S.estados.map(e=>`${e.nombre}: ${e.mod} al dado`),'Ninguno');
+bloque('v1','Reputación',Object.entries(S.rep).map(([k,v])=>`${k}: ${v}`));
+bloque('v1','Personas conocidas',S.pnj.map(p=>`${p.nombre}: ${p.actitud} (${p.nivel}/10). ${p.nota}`),'Nadie aún');
+$('v2').innerHTML='<svg viewBox="0 0 380 455" role="img" aria-label="Mapa">'+C.map(([a,b])=>`<line x1="${M[a][0]}" y1="${M[a][1]}" x2="${M[b][0]}" y2="${M[b][1]}" stroke="var(--line)" stroke-width="2"/>`).join('')+Object.entries(M).map(([n,[x,y]])=>`<circle cx="${x}" cy="${y}" r="${n===S.lugar?10:5}" fill="var(${n===S.lugar?'--red':'--soft'})"/><text x="${x}" y="${y+21}" text-anchor="middle" fill="var(--ink)">${n}</text>`).join('')+'</svg>';
+bloque('v3','Compañeros',S.grupo.map(g=>`${g.nombre}, ${g.rol}. Lealtad ${g.lealtad}/10`),'Viajas sin compañía');
+bloque('v3','Bolsa',[bolsa(S.cobres)]);bloque('v3',`Inventario (peso ${peso()}/25)`,S.inv.map(i=>`${i.nombre}, ${i.calidad}, peso ${i.peso}`),'Vacío');
+bloque('v4','Pistas y rumores',S.pistas,'Nada aún');bloque('v4','Crónica completa',S.log.map(m=>(m.h?m.h+'. ':'')+m.t),'')}
+$('go').onclick=()=>{const o=val('Oficio'),origen=val('Origen y casa');
+const rep={Stark:0,Lannister:0,Targaryen:0,Baratheon:0,'Guardia de la Noche':0,Plebeyos:0};
+for(const k in rep)if(origen.startsWith(k)){rep[k]=20;if(k==='Stark')rep.Lannister=-15;if(k==='Lannister')rep.Stark=-15}
+if(/Norte/.test(origen))rep.Stark+=10;if(/Bastardo|Huérfano/.test(origen))rep.Plebeyos=15;if(o==='Guardia de la Noche')rep['Guardia de la Noche']=20;
+S={v:4,nom:$('nom').value.trim()||'Sin Nombre',origen,oficio:o,trasfondo:val('Trasfondo'),ventaja:val('Ventaja'),defecto:val('Defecto'),juramento:val('Juramento'),tono:val('Tono'),lugar:o==='Guardia de la Noche'?'Castillo Negro':INI[F['Origen y casa'].indexOf(origen)],salud:100,cobres:OF[o][1],rep,pnj:[],estados:[],pistas:[],grupo:[],inv:[...OF[o][0],['Raciones y manta','común',3]].map(([nombre,calidad,peso])=>({nombre,calidad,peso})),log:[],marcas:{},nodo:'ini',imp:0,alerta:0,fin:false};
+tab=0;entrar('ini');cerrar()};
+$('seguir').onclick=()=>{S=old;tab=0;render()};
+$('rest').onclick=descansar;
+$('exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='partida-poniente.json';a.click()};
+$('imp').onchange=async ev=>{try{const x=JSON.parse(await ev.target.files[0].text());if(x.v!==4||!M[x.lugar]||!N[x.nodo]||!OF[x.oficio]||!['log','inv','grupo','pnj','estados','pistas'].every(k=>Array.isArray(x[k]))||!x.rep||!x.marcas)throw 0;S=x;tab=0;cerrar()}catch(e){$('estado').textContent='Ese archivo no es una partida válida.'}ev.target.value=''};
+// PWA
+const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.fillStyle='#8c1c25';g.fillRect(0,0,512,512);g.fillStyle='#f4f6f7';g.font='bold 300px Georgia';g.textAlign='center';g.textBaseline='middle';g.fillText('P',256,270);
+const icono=c.toDataURL('image/png'),link=(rel,href)=>{const l=document.createElement('link');l.rel=rel;l.href=href;document.head.append(l)};
+link('apple-touch-icon',icono);link('icon',icono);
+if(location.protocol.startsWith('http')){const url=location.href.split('#')[0];link('manifest','data:application/manifest+json,'+encodeURIComponent(JSON.stringify({name:'Crónica de Poniente',short_name:'Poniente',start_url:url,scope:new URL('./',url).href,display:'standalone',background_color:'#141b25',theme_color:'#8c1c25',icons:[{src:icono,sizes:'512x512',type:'image/png'}]})));
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})}
+$('nueva').onclick=()=>{conf=!conf;$('nueva').textContent=conf?'Toca otra vez para abandonar esta partida':'Nueva partida';if(!conf){old=S;$('seguir').hidden=false;$('juego').hidden=true;$('crear').hidden=false}};
+</script>
+</body>
+</html>
